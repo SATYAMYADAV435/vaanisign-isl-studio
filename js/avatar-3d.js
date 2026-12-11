@@ -701,6 +701,187 @@
       renderGlossStrip(activeTimeline, currentStep.idx);
     }
 
+
+    // --- Realistic Ara 3D Gen model (CC0 MakeHuman) retargeted onto the same
+    // sign data. Only this file changes: the GLB loader is fetched at runtime
+    // and the model files live in assets/. If loading fails, the procedural
+    // avatar above stays visible as a fallback.
+    let realistic = null;
+    const _rq = new THREE.Quaternion(), _rq2 = new THREE.Quaternion();
+    const _rv = new THREE.Vector3(), _rv2 = new THREE.Vector3(), _rv3 = new THREE.Vector3();
+
+    function aimBoneAt(bone, childBone, targetWorld) {
+      bone.updateWorldMatrix(true, false);
+      childBone.updateWorldMatrix(true, false);
+      const bonePos = new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld);
+      const childPos = new THREE.Vector3().setFromMatrixPosition(childBone.matrixWorld);
+      const curDir = childPos.sub(bonePos).normalize();
+      const wantDir = targetWorld.clone().sub(bonePos).normalize();
+      _rq.setFromUnitVectors(curDir, wantDir);
+      bone.getWorldQuaternion(_rq2);
+      _rq.multiply(_rq2);
+      bone.parent.getWorldQuaternion(_rq2);
+      bone.quaternion.copy(_rq2.invert().multiply(_rq));
+      bone.updateWorldMatrix(false, true);
+    }
+
+    function setupRealistic(model) {
+      const bones = {}, rest = {}, morphMeshes = [];
+      model.traverse((o) => {
+        if (o.isBone) { bones[o.name] = o; rest[o.name] = o.quaternion.clone(); }
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.frustumCulled = false;
+          if (o.morphTargetDictionary) morphMeshes.push(o);
+        }
+      });
+      const sides = {};
+      [["Right", -1], ["Left", 1]].forEach(([label, side]) => {
+        const arm = bones[label + "Arm"], fore = bones[label + "ForeArm"], hand = bones[label + "Hand"];
+        model.updateMatrixWorld(true);
+        const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
+        sides[label] = {
+          side, arm, fore, hand,
+          l1: wp(arm).distanceTo(wp(fore)),
+          l2: wp(fore).distanceTo(wp(hand)),
+          fingers: ["Index", "Middle", "Ring", "Pinky"].map((f) =>
+            [1, 2, 3].map((i) => bones[label + "Hand" + f + i])),
+          thumb: [1, 2, 3].map((i) => bones[label + "HandThumb" + i]),
+        };
+      });
+      scene.add(model);
+      avatarRoot.visible = false;
+      // GLB textures are sRGB; switch the renderer to a filmic pipeline so
+      // skin and clothing are not blown out by the procedural-avatar lights.
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.92;
+      keyLight.intensity = 0.85;
+      fillLight.intensity = 0.35;
+      rimLight.intensity = 0.35;
+      realistic = { model, bones, rest, morphMeshes, sides };
+    }
+
+    (async () => {
+      try {
+        if (!THREE.GLTFLoader) {
+          await new Promise((resolve, reject) => {
+            const tag = document.createElement("script");
+            tag.src = "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js";
+            tag.onload = resolve; tag.onerror = reject;
+            document.head.appendChild(tag);
+          });
+        }
+        const url = IS_FEMALE ? "assets/avatar-female.glb" : "assets/avatar-male.glb";
+        const gltf = await new THREE.GLTFLoader().loadAsync(url);
+        setupRealistic(gltf.scene);
+      } catch (err) {
+        console.warn("Realistic avatar unavailable, keeping procedural avatar.", err);
+      }
+    })();
+
+    function setMorph(name, value) {
+      for (const mesh of realistic.morphMeshes) {
+        const idx = mesh.morphTargetDictionary[name];
+        if (idx !== undefined) mesh.morphTargetInfluences[idx] = value;
+      }
+    }
+
+    function poseRealisticArm(unit, wristTarget, handQuat, handRig) {
+      const { side, arm, fore, hand, l1, l2 } = unit;
+      arm.quaternion.copy(realistic.rest[arm.name]);
+      fore.quaternion.copy(realistic.rest[fore.name]);
+      hand.quaternion.copy(realistic.rest[hand.name]);
+      realistic.model.updateMatrixWorld(true);
+      const shoulderPos = new THREE.Vector3().setFromMatrixPosition(arm.matrixWorld);
+
+      // Same two-bone IK pole logic as the procedural arm.
+      _rv.subVectors(wristTarget, shoulderPos);
+      const d = Math.max(0.09, Math.min(l1 + l2 - 0.008, _rv.length()));
+      const dir = _rv.clone().normalize();
+      _rv2.set(side * 0.42, -0.45, -0.22).normalize();
+      _rv3.copy(_rv2).addScaledVector(dir, -_rv2.dot(dir));
+      if (_rv3.lengthSq() < 1e-4) _rv3.set(side, -1, 0);
+      _rv3.normalize();
+      const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+      const elbowPos = shoulderPos.clone().addScaledVector(dir, l1 * cosA).addScaledVector(_rv3, l1 * sinA);
+      const clampedWrist = shoulderPos.clone().addScaledVector(dir, d);
+
+      aimBoneAt(arm, fore, elbowPos);
+      aimBoneAt(fore, hand, clampedWrist);
+
+      // Hand orientation: procedural hand axes (fingers +Y, palm +Z) mapped
+      // onto the GLB hand local axes (fingers +Y, thumb side +Z).
+      _rq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), side * Math.PI / 2);
+      _rq2.copy(handQuat).multiply(_rq);
+      hand.parent.getWorldQuaternion(_rq);
+      hand.quaternion.copy(_rq.invert().multiply(_rq2));
+      hand.updateWorldMatrix(false, true);
+
+      // Fingers from the same handshape state the procedural hand uses.
+      const curlAxis = new THREE.Vector3(0, 0, 1);
+      const spreadAxis = new THREE.Vector3(1, 0, 0);
+      const spreadOffsets = [1.0, 0.28, -0.35, -1.05];
+      const curlScale = [1.53, 1.78, 1.26];
+      unit.fingers.forEach((joints, f) => {
+        joints.forEach((bone, j) => {
+          if (!bone) return;
+          const curl = handRig.fingerState[f][j] * curlScale[j];
+          _rq.setFromAxisAngle(curlAxis, side * curl);
+          if (j === 0) {
+            _rq2.setFromAxisAngle(spreadAxis, handRig.spread * spreadOffsets[f] * (1.0 - handRig.fingerState[f][0] * 0.65));
+            _rq.multiply(_rq2);
+          }
+          bone.quaternion.copy(realistic.rest[bone.name]).multiply(_rq);
+        });
+      });
+      const [abduct, opp, bend] = handRig.thumbState;
+      const thumbAngles = [opp * 0.9 + abduct * 0.3, bend * 0.8, bend * 0.9];
+      unit.thumb.forEach((bone, j) => {
+        if (!bone) return;
+        _rq.setFromAxisAngle(curlAxis, side * thumbAngles[j]);
+        bone.quaternion.copy(realistic.rest[bone.name]).multiply(_rq);
+      });
+    }
+
+    function updateRealistic(mouthing) {
+      if (!realistic) return;
+      realistic.model.position.y = torsoGroup.position.y;
+      poseRealisticArm(realistic.sides.Right, curRPos, curRQuat, rightArm.handRig);
+      poseRealisticArm(realistic.sides.Left, curLPos, curLQuat, leftArm.handRig);
+
+      const expr = currentExpr;
+      const open = Math.min(0.85, (expr.mouthOpen || 0) + (mouthing ? mouthing.open : 0));
+      setMorph("browOuterUpLeft", (expr.browRaise || 0) * 0.9);
+      setMorph("browOuterUpRight", (expr.browRaise || 0) * 0.9);
+      setMorph("browInnerUp", (expr.browRaise || 0) * 0.6);
+      setMorph("browDownLeft", (expr.browFurrow || 0) * 0.9);
+      setMorph("browDownRight", (expr.browFurrow || 0) * 0.9);
+      setMorph("mouthSmile", (expr.smile || 0) * 0.85);
+      setMorph("mouthFrown", (expr.frown || 0) * 0.85);
+      setMorph("jawOpen", open * 0.8);
+      let blinkAmt = 0;
+      if (blinkTimer > nextBlinkAt) {
+        const bp = (blinkTimer - nextBlinkAt) / 0.15;
+        if (bp < 1.0) blinkAmt = Math.sin(bp * Math.PI);
+      }
+      setMorph("eyeBlinkLeft", blinkAmt);
+      setMorph("eyeBlinkRight", blinkAmt);
+
+      const head = realistic.bones.Head;
+      if (head) {
+        _rq.setFromEuler(new THREE.Euler(
+          headGroup.rotation.x - 0.03, headGroup.rotation.y, headGroup.rotation.z, "YXZ"));
+        head.quaternion.copy(realistic.rest.Head).multiply(_rq);
+      }
+      const spine = realistic.bones.Spine2;
+      if (spine) {
+        _rq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), torsoGroup.rotation.x);
+        spine.quaternion.copy(realistic.rest.Spine2).multiply(_rq);
+      }
+    }
+
     const clock = new THREE.Clock();
     const curRPos = new THREE.Vector3(...REST_POSE.rPos);
     const curLPos = new THREE.Vector3(...REST_POSE.lPos);
@@ -878,6 +1059,7 @@
         currentExpr[k] += ((targetExpr[k] || 0) - currentExpr[k]) * Math.min(1, dt * 8.0);
       }
       applyExpressionRig(currentExpr, idleTime, currentStep ? computeMouthingViseme(currentStep, phase) : { open: 0, width: 0 });
+      updateRealistic(currentStep ? computeMouthingViseme(currentStep, phase) : { open: 0, width: 0 });
 
       const activeMid = curRPos.clone();
       if (targetPose.lHand !== "REST" || (liveMirrorActive && mirrorLPos)) activeMid.add(curLPos).multiplyScalar(0.5);
