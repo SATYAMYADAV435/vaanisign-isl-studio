@@ -1,0 +1,16 @@
+.git
+backend/python/wlasl/data
+backend/python/wlasl/videos
+backend/python/wlasl/checkpoints
+backend/python/wlasl/poses
+__pycache__
+*.pyc
+server
+
+
+
+
+
+
+
+
