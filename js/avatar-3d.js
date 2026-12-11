@@ -10,6 +10,7 @@
  */
 (function (global) {
   function initAvatarEngine(ASSETS) {
+    const IS_FEMALE = new URLSearchParams(window.location.search).get("avatar") === "female";
     const HANDSHAPES = ASSETS.handshapes;
     const EXPRESSIONS = ASSETS.expressions;
     const REST_POSE = ASSETS.restPose;
@@ -48,6 +49,15 @@
     }
 
     const host = document.getElementById("canvas-host");
+    const variantBtn = document.createElement("button");
+    variantBtn.textContent = IS_FEMALE ? "\u2642 Male avatar" : "\u2640 Female avatar";
+    variantBtn.style.cssText = "position:absolute;left:16px;bottom:104px;z-index:20;background:rgba(15,23,42,.72);color:#e2e8f0;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 13px;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(12px)";
+    variantBtn.onclick = () => {
+      const url = new URL(window.location.href);
+      if (IS_FEMALE) url.searchParams.delete("avatar"); else url.searchParams.set("avatar", "female");
+      window.location.href = url.toString();
+    };
+    host.appendChild(variantBtn);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, host.clientWidth / Math.max(1, host.clientHeight), 0.1, 30);
 
@@ -126,18 +136,40 @@
       camState.goalRadius = Math.max(0.45, Math.min(2.8, camState.goalRadius + e.deltaY * 0.0012));
     }, { passive: false });
 
-    // Materials & Avatar
-    const matSkin = new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.55, metalness: 0.02 });
-    const matSkinShade = new THREE.MeshStandardMaterial({ color: 0xc5835a, roughness: 0.60, metalness: 0.02 });
-    const matNail = new THREE.MeshStandardMaterial({ color: 0xf4d5c4, roughness: 0.35, metalness: 0.05 });
-    const matShirt = new THREE.MeshStandardMaterial({ color: 0x284b7e, roughness: 0.72, metalness: 0.05 });
-    const matCollar = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.60 });
-    const matPants = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.80 });
-    const matHair = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.75 });
-    const matEyeWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
-    const matIris = new THREE.MeshStandardMaterial({ color: 0x2b1d12, roughness: 0.2 });
-    const matLip = new THREE.MeshStandardMaterial({ color: 0xa6534b, roughness: 0.45 });
-    const matMouthInner = new THREE.MeshStandardMaterial({ color: 0x3b1214, roughness: 0.9 });
+    // Materials & Avatar — visual upgrade: same rig/poses, richer surfaces.
+    const matSkin = new THREE.MeshPhysicalMaterial({ color: 0xdda075, roughness: 0.48, metalness: 0.0, clearcoat: 0.16, clearcoatRoughness: 0.72 });
+    const matSkinShade = new THREE.MeshPhysicalMaterial({ color: 0xc98a5f, roughness: 0.54, metalness: 0.0, clearcoat: 0.10, clearcoatRoughness: 0.8 });
+    const matNail = new THREE.MeshStandardMaterial({ color: 0xf6d9c8, roughness: 0.28, metalness: 0.04 });
+    const matShirt = new THREE.MeshStandardMaterial({ color: IS_FEMALE ? 0x0e7a6d : 0x2456a6, roughness: 0.64, metalness: 0.04 });
+    const matShirtDark = new THREE.MeshStandardMaterial({ color: IS_FEMALE ? 0x0a5c52 : 0x163a5e, roughness: 0.7, metalness: 0.03 });
+    const matTee = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78 });
+    const matAccent = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.42, metalness: 0.08 });
+    const matCollar = new THREE.MeshStandardMaterial({ color: 0xe8eef6, roughness: 0.58 });
+    const matPants = new THREE.MeshStandardMaterial({ color: 0x232f45, roughness: 0.82 });
+    const matShoe = new THREE.MeshStandardMaterial({ color: 0xe8edf5, roughness: 0.52 });
+    const matSole = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.5 });
+    const matHair = new THREE.MeshPhysicalMaterial({ color: 0x211713, roughness: 0.46, clearcoat: 0.32, clearcoatRoughness: 0.55 });
+    const matEyeWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.16 });
+    const matIris = new THREE.MeshStandardMaterial({ color: 0x3a2313, roughness: 0.14 });
+    const matPupil = new THREE.MeshBasicMaterial({ color: 0x090604 });
+    const matHighlight = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const matCheek = new THREE.MeshStandardMaterial({ color: 0xe58e72, roughness: 0.7, transparent: true, opacity: IS_FEMALE ? 0.30 : 0.16 });
+    const matLip = new THREE.MeshPhysicalMaterial({ color: IS_FEMALE ? 0xc24b63 : 0xb45a50, roughness: 0.34, clearcoat: 0.28, clearcoatRoughness: 0.5 });
+    const matMouthInner = new THREE.MeshStandardMaterial({ color: 0x421417, roughness: 0.9 });
+    const matGold = new THREE.MeshStandardMaterial({ color: 0xf5c542, roughness: 0.25, metalness: 0.75 });
+    const matTeeth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24 });
+
+    function ellipsoid(radius, sx, sy, sz, mat) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 36, 28), mat);
+      m.scale.set(sx, sy, sz);
+      m.castShadow = true;
+      return m;
+    }
+    function capsule(radius, length, mat) {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.004, length), 8, 20), mat);
+      m.castShadow = true;
+      return m;
+    }
 
     const avatarRoot = new THREE.Group();
     scene.add(avatarRoot);
@@ -146,112 +178,159 @@
     pelvis.position.set(0, 0.90, 0);
     avatarRoot.add(pelvis);
 
-    function addLimbMesh(parent, rTop, rBot, len, mat, yOffset) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 18), mat);
-      m.position.y = yOffset;
-      m.castShadow = true;
-      parent.add(m);
-      return m;
-    }
     [-1, 1].forEach((side) => {
-      addLimbMesh(pelvis, 0.088, 0.068, 0.44, matPants, -0.22).position.x = side * 0.10;
-      addLimbMesh(pelvis, 0.065, 0.048, 0.44, matPants, -0.66).position.x = side * 0.10;
+      const thigh = capsule(0.082, 0.29, matPants);
+      thigh.position.set(side * 0.10, -0.22, 0);
+      pelvis.add(thigh);
+      const shin = capsule(0.060, 0.31, matPants);
+      shin.position.set(side * 0.10, -0.66, 0);
+      pelvis.add(shin);
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.011, 10, 28), matShirtDark);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(side * 0.10, -0.825, 0);
+      pelvis.add(cuff);
+      const shoe = ellipsoid(0.075, 0.72, 0.38, 1.42, matShoe);
+      shoe.position.set(side * 0.10, -0.868, 0.045);
+      pelvis.add(shoe);
+      const sole = ellipsoid(0.077, 0.76, 0.16, 1.48, matSole);
+      sole.position.set(side * 0.10, -0.892, 0.048);
+      pelvis.add(sole);
+      const shoeStripe = ellipsoid(0.055, 0.82, 0.30, 0.55, matAccent);
+      shoeStripe.position.set(side * 0.10, -0.852, 0.112);
+      pelvis.add(shoeStripe);
     });
-    const hipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), matPants);
-    hipMesh.scale.set(1.18, 0.72, 0.82);
+    const hipMesh = ellipsoid(0.145, 1.18, 0.74, 0.84, matPants);
     pelvis.add(hipMesh);
 
     const torsoGroup = new THREE.Group();
     pelvis.add(torsoGroup);
 
-    const waistMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.24, 22), matShirt);
-    waistMesh.position.y = 0.14;
-    waistMesh.scale.set(1.05, 1.0, 0.78);
-    waistMesh.castShadow = true;
-    torsoGroup.add(waistMesh);
+    const torsoMesh = capsule(IS_FEMALE ? 0.156 : 0.168, 0.24, matShirt);
+    torsoMesh.position.y = 0.27;
+    torsoMesh.scale.set(IS_FEMALE ? 1.04 : 1.10, 1.0, 0.74);
+    torsoGroup.add(torsoMesh);
 
-    const chestMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.145, 0.27, 24), matShirt);
-    chestMesh.position.y = 0.37;
-    chestMesh.scale.set(1.08, 1.0, 0.76);
-    chestMesh.castShadow = true;
-    torsoGroup.add(chestMesh);
-
-    const shoulderBar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.41, 16), matShirt);
+    const shoulderBar = capsule(0.072, 0.30, matShirt);
     shoulderBar.rotation.z = Math.PI / 2;
     shoulderBar.position.set(0, 0.48, 0.0);
-    shoulderBar.scale.set(1.0, 1.0, 0.85);
+    shoulderBar.scale.set(1.0, 1.0, 0.88);
     torsoGroup.add(shoulderBar);
 
-    const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.014, 10, 24), matCollar);
-    collarRing.rotation.x = Math.PI / 2 + 0.18;
-    collarRing.position.set(0, 0.515, 0.015);
-    torsoGroup.add(collarRing);
 
     const neckGroup = new THREE.Group();
     neckGroup.position.set(0, 0.51, 0.01);
     torsoGroup.add(neckGroup);
 
-    const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.11, 16), matSkin);
+    const neckMesh = capsule(0.050, 0.055, matSkin);
     neckMesh.position.y = 0.05;
-    neckMesh.castShadow = true;
     neckGroup.add(neckMesh);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.17, 0.01);
     neckGroup.add(headGroup);
 
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.112, 26, 22), matSkin);
-    cranium.scale.set(0.88, 1.06, 0.96);
-    cranium.castShadow = true;
+    const cranium = ellipsoid(0.112, 0.88, 1.06, 0.96, matSkin);
     headGroup.add(cranium);
 
-    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.082, 20, 16), matSkin);
+    const jaw = ellipsoid(0.082, IS_FEMALE ? 0.78 : 0.86, 0.86, 0.90, matSkin);
     jaw.position.set(0, -0.042, 0.025);
-    jaw.scale.set(0.86, 0.85, 0.90);
     headGroup.add(jaw);
 
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.042, 12), matSkinShade);
-    nose.position.set(0, -0.006, 0.108);
-    nose.rotation.x = 0.35;
-    headGroup.add(nose);
+
+    const noseBridge = capsule(0.0075, 0.020, matSkinShade);
+    noseBridge.position.set(0, 0.006, 0.104);
+    noseBridge.rotation.x = 0.28;
+    headGroup.add(noseBridge);
+    const noseTip = ellipsoid(0.0135, 1.05, 0.78, 0.82, matSkinShade);
+    noseTip.position.set(0, -0.014, 0.108);
+    headGroup.add(noseTip);
 
     [-1, 1].forEach((s) => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 12), matSkinShade);
-      ear.scale.set(0.45, 1.0, 0.72);
+      const ear = ellipsoid(0.025, 0.42, 1.0, 0.72, matSkinShade);
       ear.position.set(s * 0.098, -0.005, 0.0);
       headGroup.add(ear);
+      const cheek = ellipsoid(0.030, 1.05, 0.72, 0.42, matCheek);
+      cheek.position.set(s * 0.056, -0.034, 0.082);
+      cheek.castShadow = false;
+      headGroup.add(cheek);
     });
 
-    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.117, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), matHair);
-    hairTop.scale.set(0.90, 1.07, 0.99);
-    hairTop.position.set(0, 0.012, -0.008);
-    hairTop.rotation.x = -0.22;
+    const hairBack = ellipsoid(0.114, 0.90, 1.0, 0.86, matHair);
+    hairBack.position.set(0, 0.020, -0.046);
+    headGroup.add(hairBack);
+
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.118, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.60), matHair);
+    hairTop.scale.set(0.91, 1.08, 1.0);
+    hairTop.position.set(0, 0.014, -0.008);
+    hairTop.rotation.x = -0.34;
+    hairTop.castShadow = true;
     headGroup.add(hairTop);
 
-    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.112, 20, 16), matHair);
-    hairBack.scale.set(0.88, 0.95, 0.82);
-    hairBack.position.set(0, 0.008, -0.032);
-    headGroup.add(hairBack);
+    // Swept fringe + side panels so the hair reads as a hairstyle, not a cap.
+    const fringe = ellipsoid(0.080, 1.05, 0.38, 0.58, matHair);
+    fringe.position.set(0.012, 0.100, 0.060);
+    fringe.rotation.set(-0.28, 0, -0.10);
+    headGroup.add(fringe);
+    [-1, 1].forEach((s) => {
+      const sidePanel = ellipsoid(0.055, 0.44, 1.02, 0.88, matHair);
+      sidePanel.position.set(s * 0.092, 0.036, -0.030);
+      headGroup.add(sidePanel);
+    });
+
+    if (IS_FEMALE) {
+      const longHairBack = ellipsoid(0.132, 0.94, 1.95, 0.62, matHair);
+      longHairBack.position.set(0, -0.17, -0.078);
+      headGroup.add(longHairBack);
+      [-1, 1].forEach((sd) => {
+        const lock = capsule(0.027, 0.24, matHair);
+        lock.position.set(sd * 0.098, -0.15, 0.012);
+        lock.rotation.z = sd * 0.06;
+        headGroup.add(lock);
+        const earring = ellipsoid(0.008, 1, 1.25, 1, matGold);
+        earring.position.set(sd * 0.100, -0.048, 0.004);
+        earring.castShadow = false;
+        headGroup.add(earring);
+      });
+    }
 
     const faceRig = { leftEyelid: null, rightEyelid: null, leftBrow: null, rightBrow: null, upperLip: null, lowerLip: null, mouthCavity: null };
     [-1, 1].forEach((s) => {
       const eyeX = s * 0.037, eyeY = 0.015, eyeZ = 0.088;
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 14), matEyeWhite);
-      sclera.scale.set(1.05, 0.85, 0.75);
+      const sclera = ellipsoid(0.0165, 1.08, 0.88, 0.72, matEyeWhite);
       sclera.position.set(eyeX, eyeY, eyeZ);
+      sclera.castShadow = false;
       headGroup.add(sclera);
 
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 12, 12), matIris);
-      iris.position.set(eyeX, eyeY, eyeZ + 0.009);
+      const iris = ellipsoid(0.0092, 1.0, 1.08, 0.55, matIris);
+      iris.position.set(eyeX, eyeY, eyeZ + 0.0095);
+      iris.castShadow = false;
       headGroup.add(iris);
 
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), matSkinShade);
+      const pupil = ellipsoid(0.0044, 1.0, 1.1, 0.5, matPupil);
+      pupil.position.set(eyeX, eyeY, eyeZ + 0.0145);
+      pupil.castShadow = false;
+      headGroup.add(pupil);
+
+      const highlight = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 10, 10), matHighlight);
+      highlight.position.set(eyeX + 0.0035, eyeY + 0.004, eyeZ + 0.017);
+      headGroup.add(highlight);
+
+      if (IS_FEMALE) {
+        const lash = new THREE.Mesh(new THREE.TorusGeometry(0.0165, 0.0021, 6, 20, Math.PI), matHair);
+        lash.position.set(eyeX, eyeY + 0.001, eyeZ + 0.011);
+        headGroup.add(lash);
+      }
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.018, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), matSkinShade);
       lid.position.set(eyeX, eyeY + 0.002, eyeZ);
       lid.rotation.x = -Math.PI * 0.42;
       headGroup.add(lid);
       if (s < 0) faceRig.rightEyelid = lid; else faceRig.leftEyelid = lid;
 
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.007, 0.012), matHair);
+      // Geometry pre-rotated horizontal: expression rig overwrites rotation.z.
+      const browGeo = new THREE.CapsuleGeometry(IS_FEMALE ? 0.0036 : 0.0046, 0.026, 6, 14);
+      browGeo.rotateZ(Math.PI / 2);
+      const brow = new THREE.Mesh(browGeo, matHair);
+      brow.scale.set(1.0, 0.82, 0.72);
       brow.position.set(eyeX, eyeY + 0.028, eyeZ + 0.012);
       headGroup.add(brow);
       if (s < 0) faceRig.rightBrow = brow; else faceRig.leftBrow = brow;
@@ -261,16 +340,20 @@
     mouthGroup.position.set(0, -0.052, 0.095);
     headGroup.add(mouthGroup);
 
-    faceRig.mouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.006, 0.010), matMouthInner);
+    faceRig.mouthCavity = ellipsoid(0.019, 1.0, 0.32, 0.42, matMouthInner);
     faceRig.mouthCavity.position.z = -0.002;
+    faceRig.mouthCavity.castShadow = false;
     mouthGroup.add(faceRig.mouthCavity);
 
-    faceRig.upperLip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.0065, 0.012), matLip);
+
+    faceRig.upperLip = ellipsoid(0.020, 1.0, 0.30, 0.46, matLip);
     faceRig.upperLip.position.set(0, 0.0035, 0.003);
+    faceRig.upperLip.castShadow = false;
     mouthGroup.add(faceRig.upperLip);
 
-    faceRig.lowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.0065, 0.012), matLip);
+    faceRig.lowerLip = ellipsoid(0.0175, 1.0, 0.34, 0.48, matLip);
     faceRig.lowerLip.position.set(0, -0.0035, 0.002);
+    faceRig.lowerLip.castShadow = false;
     mouthGroup.add(faceRig.lowerLip);
 
     const UPPER_ARM_LEN = 0.285;
@@ -280,30 +363,27 @@
       const root = new THREE.Group();
       root.rotation.order = "YXZ";
 
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.078, 0.020), matSkin);
+      const palm = ellipsoid(0.066, 0.56, 0.64, 0.20, matSkin);
       palm.position.set(0, 0.044, 0);
-      palm.castShadow = true;
       root.add(palm);
 
-      [-1, 1].forEach((edge) => {
-        const sideEdge = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.0095, 0.078, 12), matSkin);
-        sideEdge.position.set(edge * 0.032, 0.044, 0);
-        sideEdge.castShadow = true;
-        root.add(sideEdge);
-      });
+      const palmBack = ellipsoid(0.058, 0.56, 0.62, 0.20, matSkinShade);
+      palmBack.position.set(0, 0.046, -0.006);
+      root.add(palmBack);
 
-      const knuckleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0105, 0.068, 12), matSkin);
-      knuckleBar.rotation.z = Math.PI / 2;
+      const knuckleGeo = new THREE.CapsuleGeometry(0.0105, 0.048, 6, 16);
+      knuckleGeo.rotateZ(Math.PI / 2);
+      const knuckleBar = new THREE.Mesh(knuckleGeo, matSkin);
       knuckleBar.position.set(0, 0.084, 0);
+      knuckleBar.castShadow = true;
       root.add(knuckleBar);
 
-      const wristBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.023, 0.020, 14), matSkin);
-      wristBridge.scale.set(1.1, 1.0, 0.55);
+      const wristBridge = capsule(0.026, 0.012, matSkin);
+      wristBridge.scale.set(1.08, 1.0, 0.58);
       wristBridge.position.set(0, 0.006, 0);
       root.add(wristBridge);
 
-      const palmPad = new THREE.Mesh(new THREE.SphereGeometry(0.021, 14, 14), matSkinShade);
-      palmPad.scale.set(0.90, 1.35, 0.62);
+      const palmPad = ellipsoid(0.021, 0.92, 1.38, 0.62, matSkinShade);
       palmPad.position.set(side * 0.021, 0.032, 0.008);
       root.add(palmPad);
 
@@ -315,25 +395,21 @@
       thumbBase.add(thumbOpp);
 
       const tSeg1Len = 0.031, tSeg2Len = 0.025;
-      thumbOpp.add(new THREE.Mesh(new THREE.SphereGeometry(0.0105, 10, 10), matSkinShade));
-      const tMesh1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0092, 0.0102, tSeg1Len, 12), matSkin);
+      thumbOpp.add(ellipsoid(0.0105, 1, 1, 1, matSkinShade));
+      const tMesh1 = capsule(0.0098, tSeg1Len * 0.62, matSkin);
       tMesh1.position.y = tSeg1Len * 0.5;
-      tMesh1.castShadow = true;
       thumbOpp.add(tMesh1);
 
       const thumbDistal = new THREE.Group();
       thumbDistal.position.y = tSeg1Len;
       thumbOpp.add(thumbDistal);
-      thumbDistal.add(new THREE.Mesh(new THREE.SphereGeometry(0.0088, 10, 10), matSkinShade));
-      const tMesh2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0088, tSeg2Len, 12), matSkin);
+      thumbDistal.add(ellipsoid(0.0088, 1, 1, 1, matSkinShade));
+      const tMesh2 = capsule(0.0080, tSeg2Len * 0.60, matSkin);
       tMesh2.position.y = tSeg2Len * 0.5;
-      tMesh2.castShadow = true;
       thumbDistal.add(tMesh2);
-      const tTip = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 10, 10), matSkin);
-      tTip.position.y = tSeg2Len;
-      thumbDistal.add(tTip);
-      const tNail = new THREE.Mesh(new THREE.BoxGeometry(0.0085, 0.010, 0.003), matNail);
-      tNail.position.set(0, tSeg2Len * 0.72, -0.0062);
+      const tNail = ellipsoid(0.0062, 0.78, 1.05, 0.34, matNail);
+      tNail.position.set(0, tSeg2Len * 0.74, -0.0062);
+      tNail.castShadow = false;
       thumbDistal.add(tNail);
 
       const fingers = [];
@@ -348,35 +424,30 @@
         const mcp = new THREE.Group();
         mcp.position.set(spec.x, 0.086, 0);
         root.add(mcp);
-        mcp.add(new THREE.Mesh(new THREE.SphereGeometry(spec.r * 1.04, 10, 10), matSkinShade));
-        const m1 = new THREE.Mesh(new THREE.CylinderGeometry(spec.r * 0.94, spec.r, spec.len[0], 12), matSkin);
+        mcp.add(ellipsoid(spec.r * 1.04, 1, 1, 1, matSkinShade));
+        const m1 = capsule(spec.r * 0.97, spec.len[0] * 0.62, matSkin);
         m1.position.y = spec.len[0] * 0.5;
-        m1.castShadow = true;
         mcp.add(m1);
 
         const pip = new THREE.Group();
         pip.position.y = spec.len[0];
         mcp.add(pip);
-        pip.add(new THREE.Mesh(new THREE.SphereGeometry(spec.r * 0.90, 10, 10), matSkinShade));
-        const m2 = new THREE.Mesh(new THREE.CylinderGeometry(spec.r * 0.84, spec.r * 0.92, spec.len[1], 12), matSkin);
+        pip.add(ellipsoid(spec.r * 0.90, 1, 1, 1, matSkinShade));
+        const m2 = capsule(spec.r * 0.88, spec.len[1] * 0.60, matSkin);
         m2.position.y = spec.len[1] * 0.5;
-        m2.castShadow = true;
         pip.add(m2);
 
         const dip = new THREE.Group();
         dip.position.y = spec.len[1];
         pip.add(dip);
-        dip.add(new THREE.Mesh(new THREE.SphereGeometry(spec.r * 0.80, 10, 10), matSkinShade));
-        const m3 = new THREE.Mesh(new THREE.CylinderGeometry(spec.r * 0.68, spec.r * 0.82, spec.len[2], 12), matSkin);
+        dip.add(ellipsoid(spec.r * 0.80, 1, 1, 1, matSkinShade));
+        const m3 = capsule(spec.r * 0.76, spec.len[2] * 0.58, matSkin);
         m3.position.y = spec.len[2] * 0.5;
-        m3.castShadow = true;
         dip.add(m3);
-        const tip = new THREE.Mesh(new THREE.SphereGeometry(spec.r * 0.68, 10, 10), matSkin);
-        tip.position.y = spec.len[2];
-        dip.add(tip);
 
-        const nail = new THREE.Mesh(new THREE.BoxGeometry(spec.r * 1.15, spec.len[2] * 0.50, 0.0028), matNail);
-        nail.position.set(0, spec.len[2] * 0.66, -spec.r * 0.72);
+        const nail = ellipsoid(spec.r * 0.72, 0.82, 1.25, 0.34, matNail);
+        nail.position.set(0, spec.len[2] * 0.70, -spec.r * 0.72);
+        nail.castShadow = false;
         dip.add(nail);
         fingers.push({ idx, mcp, pip, dip });
       });
@@ -390,31 +461,36 @@
     }
 
     function createArmUnit(side) {
-      const shoulderJoint = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 14), matShirt);
+      const shoulderJoint = ellipsoid(0.060, 1.0, 1.08, 1.0, matShirt);
       avatarRoot.add(shoulderJoint);
 
       const upperArmGroup = new THREE.Group();
-      const sleeveMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, UPPER_ARM_LEN * 0.55, 16), matShirt);
-      sleeveMesh.position.y = UPPER_ARM_LEN * 0.275;
-      sleeveMesh.castShadow = true;
+      const sleeveMesh = capsule(0.051, UPPER_ARM_LEN * 0.36, matShirt);
+      sleeveMesh.position.y = UPPER_ARM_LEN * 0.27;
       upperArmGroup.add(sleeveMesh);
-      const armSkinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.034, UPPER_ARM_LEN * 0.48, 16), matSkin);
+      const sleeveCuff = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.010, 10, 28), matShirtDark);
+      sleeveCuff.rotation.x = Math.PI / 2;
+      sleeveCuff.position.y = UPPER_ARM_LEN * 0.545;
+      upperArmGroup.add(sleeveCuff);
+      const armSkinMesh = capsule(0.038, UPPER_ARM_LEN * 0.34, matSkin);
       armSkinMesh.position.y = UPPER_ARM_LEN * 0.76;
-      armSkinMesh.castShadow = true;
       upperArmGroup.add(armSkinMesh);
       avatarRoot.add(upperArmGroup);
 
-      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 14), matSkin);
+      const elbowJoint = ellipsoid(0.035, 1, 1, 1, matSkin);
       avatarRoot.add(elbowJoint);
 
       const forearmGroup = new THREE.Group();
-      const forearmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.025, FOREARM_LEN, 16), matSkin);
+      const forearmMesh = capsule(0.033, FOREARM_LEN * 0.72, matSkin);
       forearmMesh.position.y = FOREARM_LEN * 0.5;
-      forearmMesh.castShadow = true;
+      forearmMesh.scale.set(1.0, 1.0, 0.92);
       forearmGroup.add(forearmMesh);
+      const forearmBulge = ellipsoid(0.040, 0.92, 1.65, 0.88, matSkin);
+      forearmBulge.position.y = FOREARM_LEN * 0.30;
+      forearmGroup.add(forearmBulge);
       avatarRoot.add(forearmGroup);
 
-      const wristJoint = new THREE.Mesh(new THREE.SphereGeometry(0.025, 14, 14), matSkin);
+      const wristJoint = ellipsoid(0.026, 1.05, 0.92, 0.82, matSkin);
       avatarRoot.add(wristJoint);
 
       const handRig = createArticulatedHand(side);
@@ -502,7 +578,7 @@
       faceRig.lowerLip.scale.x = mouthW;
       faceRig.upperLip.position.y = 0.0035 + open * 0.0065 + smile * 0.002 - frown * 0.002;
       faceRig.lowerLip.position.y = -0.0035 - open * 0.0085 - smile * 0.002 + frown * 0.002;
-      faceRig.mouthCavity.scale.y = Math.max(0.2, 0.4 + open * 3.0);
+      faceRig.mouthCavity.scale.y = 0.10 + open * 0.55;
       faceRig.mouthCavity.scale.x = mouthW * 0.85;
 
       blinkTimer += 0.016;
