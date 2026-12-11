@@ -11,6 +11,39 @@
 (function (global) {
   function initAvatarEngine(ASSETS) {
     const IS_FEMALE = new URLSearchParams(window.location.search).get("avatar") === "female";
+
+    // Match the spoken voice to the avatar: webcam-sign.js speaks with the
+    // browser default voice (usually male) regardless of the avatar, so
+    // pick a female/male voice here and stamp it on every utterance.
+    (function matchVoiceToAvatar() {
+      if (!window.speechSynthesis) return;
+      const FEMALE_HINTS = ["female", "zira", "samantha", "veera", "heera", "kalpana", "priya", "aria", "jenny", "karen", "moira", "tessa", "fiona", "serena", "catherine", "susan", "linda", "emma", "amy", "joanna", "salli", "kendra", "kimberly", "ivy", "neerja", "lekha"];
+      const MALE_HINTS = ["male", "david", "ravi", "alex", "daniel", "fred", "george", "ryan", "guy", "christopher", "eric", "brian", "matthew", "justin", "joey", "hemant", "prabhat"];
+      function pickVoice() {
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return null;
+        const hints = IS_FEMALE ? FEMALE_HINTS : MALE_HINTS;
+        const avoid = IS_FEMALE ? MALE_HINTS : FEMALE_HINTS;
+        const en = voices.filter(v => /^en([-_]|$)/i.test(v.lang || ""));
+        const pool = en.length ? en : voices;
+        return pool.find(v => hints.some(h => v.name.toLowerCase().includes(h)))
+            || pool.find(v => !avoid.some(h => v.name.toLowerCase().includes(h)))
+            || null;
+      }
+      let chosen = pickVoice();
+      if (window.speechSynthesis.addEventListener) {
+        window.speechSynthesis.addEventListener("voiceschanged", () => { chosen = pickVoice(); });
+      }
+      const originalSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = function (utter) {
+        try {
+          if (!chosen) chosen = pickVoice();
+          if (chosen && !utter.voice) utter.voice = chosen;
+          if (!utter.pitch || utter.pitch === 1) utter.pitch = IS_FEMALE ? 1.15 : 0.95;
+        } catch (e) { /* fall back to default voice */ }
+        return originalSpeak(utter);
+      };
+    })();
     const HANDSHAPES = ASSETS.handshapes;
     const EXPRESSIONS = ASSETS.expressions;
     const REST_POSE = ASSETS.restPose;
