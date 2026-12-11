@@ -1,0 +1,7 @@
+# WLASL dataset + training artefacts — never commit (C-UDA licence, huge)
+python/wlasl/data/
+python/wlasl/videos/
+python/wlasl/checkpoints/
+python/wlasl/poses/
+__pycache__/
+*.pyc
