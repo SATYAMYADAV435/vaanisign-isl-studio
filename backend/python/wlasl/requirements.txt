@@ -1,0 +1,6 @@
+# WLASL training pipeline (Python ML service) — install only for training.
+# The ML service itself (../app.py) is stdlib-only and needs none of this.
+mediapipe
+opencv-python
+numpy
+# torch            # uncomment when training the recognition model
